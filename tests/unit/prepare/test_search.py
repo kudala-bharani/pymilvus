@@ -1187,6 +1187,30 @@ class TestQueryRequest:
         assert spec["vector"] is vector
         assert all(isinstance(key, index_type) for key in vector)
 
+    @pytest.mark.parametrize("index", [1.5, np.float64(1.5), True, None])
+    def test_query_calc_distance_rejects_invalid_sparse_key(self, index):
+        """JSON would silently turn these keys into invalid sparse indices."""
+        with pytest.raises(ParamError, match="calc_distance vector keys"):
+            Prepare.query_request(
+                collection_name="test",
+                expr="id > 0",
+                output_fields=["id"],
+                partition_names=[],
+                calc_distance={"vector": {2: 0.5, index: 0.25}},
+            )
+
+    def test_query_calc_distance_sparse_arrays(self):
+        vector = {"indices": [1, 3], "values": [0.25, 0.5]}
+        req = Prepare.query_request(
+            collection_name="test",
+            expr="id > 0",
+            output_fields=["id"],
+            partition_names=[],
+            calc_distance={"vector": vector},
+        )
+        params = {kv.key: kv.value for kv in req.query_params}
+        assert json.loads(params["calc_distance"])["vector"] == vector
+
     def test_query_calc_distance_expression_string(self):
         """calc_distance vector in expression form (a string) is serialized as JSON."""
         req = Prepare.query_request(

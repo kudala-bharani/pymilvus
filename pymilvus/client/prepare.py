@@ -2669,6 +2669,20 @@ class Prepare:
     def dummy_request(cls, request_type: Any):
         return milvus_types.DummyRequest(request_type=request_type)
 
+    @staticmethod
+    def _normalize_calc_distance_vector(vector: dict) -> dict:
+        # JSON does not call the NumPy encoder for keys and silently stringifies
+        # floats, booleans and None. Keep string keys such as "indices" and "values".
+        normalized = {}
+        for index, value in vector.items():
+            if isinstance(index, bool) or not isinstance(index, (str, int, np.integer)):
+                raise ParamError(
+                    message=f"calc_distance vector keys must be integers or strings, got {index!r}"
+                )
+            key = int(index) if isinstance(index, np.integer) else index
+            normalized[key] = value
+        return normalized
+
     @classmethod
     def query_request(
         cls,
@@ -2808,11 +2822,7 @@ class Prepare:
         calc_distance = kwargs.get("calc_distance")
         if calc_distance is not None:
             if isinstance(calc_distance, dict) and isinstance(calc_distance.get("vector"), dict):
-                # JSON's default encoder handles NumPy values but is not called for keys.
-                vector = {
-                    int(index) if isinstance(index, np.integer) else index: value
-                    for index, value in calc_distance["vector"].items()
-                }
+                vector = cls._normalize_calc_distance_vector(calc_distance["vector"])
                 calc_distance = {**calc_distance, "vector": vector}
             req.query_params.append(
                 common_types.KeyValuePair(key="calc_distance", value=utils.dumps(calc_distance))
